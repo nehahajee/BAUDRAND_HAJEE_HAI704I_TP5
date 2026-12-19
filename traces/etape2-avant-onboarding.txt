@@ -1,0 +1,6 @@
+HTTP/1.1 409 
+Content-Type: application/problem+json
+Transfer-Encoding: chunked
+Date: Sat, 19 Dec 2026 11:31:05 GMT
+
+{"detail":"equipment answered 409","instance":"/api/v1/onboardings","status":409,"title":"Conflict"}

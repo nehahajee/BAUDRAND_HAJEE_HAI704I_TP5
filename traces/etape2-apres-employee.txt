@@ -1,0 +1,6 @@
+HTTP/1.1 404 
+Content-Type: application/problem+json
+Transfer-Encoding: chunked
+Date: Sat, 19 Dec 2026 11:34:28 GMT
+
+{"detail":"aucun employé de matricule E-2001","instance":"/api/v1/employes/E-2001","status":404,"title":"Employé inconnu","type":"https://hai704i.umontpellier.fr/probleme/employe-inconnu"}
