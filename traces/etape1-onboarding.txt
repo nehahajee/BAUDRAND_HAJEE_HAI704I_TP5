@@ -1,0 +1,7 @@
+HTTP/1.1 201 
+Location: /api/v1/onboardings/E-2001
+Content-Type: application/json
+Transfer-Encoding: chunked
+Date: Sat, 19 Dec 2026 11:27:10 GMT
+
+{"employeeId":"E-2001","status":"COMPLETED","laptopId":"LAPTOP-1"}

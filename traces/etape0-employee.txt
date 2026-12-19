@@ -1,0 +1,6 @@
+HTTP/1.1 200 
+Content-Type: application/json
+Content-Length: 854
+Date: Sat, 19 Dec 2026 11:06:54 GMT
+
+{"elements":[{"matricule":"E-1001","nom":"Lovelace","prenom":"Ada","nomComplet":"Ada Lovelace","courriel":"ada.lovelace@example.org","departement":"Études","salaireMensuel":3100.00,"embaucheLe":"2024-09-01","self":"http://localhost:8080/api/v1/employes/E-1001"},{"matricule":"E-1002","nom":"Hopper","prenom":"Grace","nomComplet":"Grace Hopper","courriel":"grace.hopper@example.org","departement":"Exploitation","salaireMensuel":3450.00,"embaucheLe":"2023-03-15","self":"http://localhost:8080/api/v1/employes/E-1002"},{"matricule":"E-1003","nom":"Turing","prenom":"Alan","nomComplet":"Alan Turing","courriel":"alan.turing@example.org","departement":"Études","salaireMensuel":3600.00,"embaucheLe":"2022-11-02","self":"http://localhost:8080/api/v1/employes/E-1003"}],"page":0,"taille":20,"total":3,"liens":{"self":"http://localhost:8080/api/v1/employes"}}

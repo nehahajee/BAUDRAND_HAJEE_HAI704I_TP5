@@ -1,0 +1,5 @@
+COMMAND   PID     USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
+java    18294 ethanbrd   14u  IPv6  0xffbe9c1184d9f75      0t0  TCP *:8080 (LISTEN)
+java    18298 ethanbrd    9u  IPv6 0x29eae081029d303e      0t0  TCP *:8081 (LISTEN)
+java    18305 ethanbrd    9u  IPv6 0x3634350783ad5d83      0t0  TCP *:8082 (LISTEN)
+java    18307 ethanbrd   14u  IPv6 0x5baf0ec6cba28c89      0t0  TCP *:8083 (LISTEN)

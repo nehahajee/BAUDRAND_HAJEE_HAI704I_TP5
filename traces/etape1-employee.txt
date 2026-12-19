@@ -1,0 +1,7 @@
+HTTP/1.1 200 
+ETag: "1"
+Content-Type: application/json
+Transfer-Encoding: chunked
+Date: Sat, 19 Dec 2026 11:27:15 GMT
+
+{"matricule":"E-2001","nom":"Hamilton","prenom":"Margaret","nomComplet":"Margaret Hamilton","courriel":"margaret.hamilton@example.org","departement":"Exploitation","salaireMensuel":3450.00,"embaucheLe":"2026-12-19","self":"http://localhost:8080/api/v1/employes/E-2001"}
