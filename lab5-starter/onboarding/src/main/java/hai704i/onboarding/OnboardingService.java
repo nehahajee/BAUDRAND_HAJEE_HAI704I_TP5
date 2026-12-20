@@ -29,7 +29,7 @@ public class OnboardingService {
         employees.create(e, key);
 
         try {
-            payroll.open(id, e.salaireMensuel());
+            Retry.run(() -> payroll.open(id, e.salaireMensuel()));
         } catch (ServiceRefused | ServiceUnreachable ex) {
             cancel(id);
             throw new OnboardingFailed(ex.getMessage(), isOutage(ex));
