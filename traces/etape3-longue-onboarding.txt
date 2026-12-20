@@ -1,0 +1,9 @@
+$ curl -i -X POST http://localhost:8083/api/v1/onboardings -H "Content-Type: application/json" -d @requests/employee.json
+HTTP/1.1 503 
+Content-Type: application/problem+json
+Transfer-Encoding: chunked
+Date: Sun, 20 Dec 2026 12:05:51 GMT
+Connection: close
+
+{"detail":"payroll answered 503","instance":"/api/v1/onboardings","status":503,"title":"Service Unavailable"}
+# durée de la requête : 1.724 s

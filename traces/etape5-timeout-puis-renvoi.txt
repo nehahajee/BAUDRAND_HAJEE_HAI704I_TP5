@@ -1,0 +1,39 @@
+$ curl -i -X POST http://localhost:8083/api/v1/onboardings ...   (equipment lancé avec --equipment.delay-ms=6000)
+HTTP/1.1 202 
+Content-Type: application/json
+Transfer-Encoding: chunked
+Date: Sun, 20 Dec 2026 12:06:46 GMT
+
+{"employeeId":"E-2001","status":"EQUIPMENT_PENDING","laptopId":null}
+
+$ curl -i http://localhost:8082/api/v1/assignments      (juste après le 202)
+HTTP/1.1 200 
+Content-Type: application/json
+Content-Length: 2
+Date: Sun, 20 Dec 2026 12:06:46 GMT
+
+[]
+
+$ curl -i http://localhost:8082/api/v1/assignments      (7 s plus tard)
+HTTP/1.1 200 
+Content-Type: application/json
+Content-Length: 47
+Date: Sun, 20 Dec 2026 12:06:53 GMT
+
+[{"employeeId":"E-2001","laptopId":"LAPTOP-1"}]
+
+$ curl -i -X POST http://localhost:8082/api/v1/assignments -d {"employeeId":"E-2001"}      (on renvoie la demande)
+HTTP/1.1 200 
+Content-Type: application/json
+Transfer-Encoding: chunked
+Date: Sun, 20 Dec 2026 12:06:59 GMT
+
+{"employeeId":"E-2001","laptopId":"LAPTOP-1"}
+
+$ curl -i http://localhost:8082/api/v1/assignments
+HTTP/1.1 200 
+Content-Type: application/json
+Content-Length: 47
+Date: Sun, 20 Dec 2026 12:06:59 GMT
+
+[{"employeeId":"E-2001","laptopId":"LAPTOP-1"}]

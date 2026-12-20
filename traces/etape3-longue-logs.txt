@@ -1,0 +1,2 @@
+2026-12-20T13:05:51.558+01:00  INFO 30397 --- [nio-8083-exec-2] hai704i.onboarding.OnboardingService     : compensation done: payroll
+2026-12-20T13:05:51.571+01:00  INFO 30397 --- [nio-8083-exec-2] hai704i.onboarding.OnboardingService     : compensation done: employee

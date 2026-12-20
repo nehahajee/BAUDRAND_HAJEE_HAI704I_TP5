@@ -1,0 +1,8 @@
+$ curl -i -X POST http://localhost:8083/api/v1/onboardings -H "Content-Type: application/json" -d @requests/employee.json
+HTTP/1.1 202 
+Content-Type: application/json
+Transfer-Encoding: chunked
+Date: Sun, 20 Dec 2026 12:06:10 GMT
+
+{"employeeId":"E-2001","status":"EQUIPMENT_PENDING","laptopId":null}
+# durée de la requête : 2.196 s

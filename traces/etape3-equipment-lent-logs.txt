@@ -1,0 +1,1 @@
+2026-12-20T13:06:10.330+01:00  WARN 30668 --- [nio-8083-exec-3] hai704i.onboarding.OnboardingService     : equipment unavailable, onboarding of E-2001 pending: equipment is unreachable

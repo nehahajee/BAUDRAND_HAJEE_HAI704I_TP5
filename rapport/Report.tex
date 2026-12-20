@@ -1,0 +1,440 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,babel}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{accent}{HTML}{1F4E8C}
+\definecolor{accentsoft}{HTML}{EEF3FA}
+\definecolor{soft}{HTML}{F3F5F8}
+\definecolor{muted}{HTML}{5B6573}
+\definecolor{okgreen}{HTML}{1E7A3C}
+\definecolor{failred}{HTML}{B3261E}
+\definecolor{todo}{HTML}{FFF3C4}
+
+\newcommand{\afaire}[1]{\colorbox{todo}{[#1]}}
+\newcommand{\ok}[1]{\textcolor{okgreen}{\textbf{#1}}}
+\newcommand{\ko}[1]{\textcolor{failred}{\textbf{#1}}}
+\newcommand{\trace}[1]{{\small\textit{\textcolor{muted}{#1}}}\par\nopagebreak}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{soft},
+  frame=leftline, framerule=2pt, rulecolor=\color{muted!40},
+  xleftmargin=6pt, framexleftmargin=6pt,
+  breaklines=true, breakatwhitespace=false,
+  columns=fixed, keepspaces=true, showstringspaces=false,
+  aboveskip=4pt, belowskip=6pt,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {ê}{{\^e}}1 {à}{{\`a}}1 {É}{{\'E}}1
+           {ç}{{\c c}}1 {ô}{{\^o}}1 {→}{{$\rightarrow$}}1
+}
+\lstdefinestyle{java}{
+  language=Java, rulecolor=\color{accent},
+  keywordstyle=\color{accent}\bfseries,
+  commentstyle=\color{muted}\itshape,
+  stringstyle=\color{okgreen!70!black}
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\begin{document}
+
+% ------------------------------------------------------------------
+\begin{titlepage}
+  \centering
+  Université de Montpellier --- Faculté des Sciences\\
+  Master 1 Informatique\\[2.5cm]
+
+  {\Large HAI704I --- Architectures logicielles distribuées}\\[0.8cm]
+  {\huge\bfseries\color{accent} TP 5 --- Microservices}\\[2.5cm]
+
+  \begin{tabular}{llll}
+    \toprule
+    Nom & Prénom & N° étudiant & Parcours \\
+    \midrule
+    BAUDRAND & Ethan & 22309033 & GL \\
+    HAJEE    & Neha  & 22201309 & GL \\
+    \bottomrule
+  \end{tabular}\\[2.5cm]
+
+  Enseignant responsable : Sami Yangui\\
+  Année universitaire 2026--2027\\
+  \today
+\end{titlepage}
+
+Le système intègre un nouvel employé avec quatre processus séparés, chacun propriétaire de ses
+données : \code{employee} (:8080, code du TP3), \code{payroll} (:8081), \code{equipment} (:8082)
+et l'orchestrateur \code{onboarding} (:8083), le seul où nous avons écrit du code. Toutes les
+traces citées sont dans le dossier \code{traces/} ; pour la lisibilité, nous avons retiré certains
+en-têtes HTTP (\code{Date}, \code{Content-Type}).
+
+% ------------------------------------------------------------------
+\section*{Étape 0 : démarrer le système}
+
+Après \code{mvn clean package}, on lance les quatre jars dans quatre terminaux. \code{lsof} montre
+quatre processus Java distincts, un par port :
+
+\trace{traces/etape0-ports.txt}
+\begin{lstlisting}
+$ lsof -nP -iTCP -sTCP:LISTEN | grep java
+java    18294 ethanbrd   14u  IPv6 ...  TCP *:8080 (LISTEN)
+java    18298 ethanbrd    9u  IPv6 ...  TCP *:8081 (LISTEN)
+java    18305 ethanbrd    9u  IPv6 ...  TCP *:8082 (LISTEN)
+java    18307 ethanbrd   14u  IPv6 ...  TCP *:8083 (LISTEN)
+\end{lstlisting}
+
+\trace{traces/etape0-employee.txt, etape0-payroll.txt, etape0-equipment.txt}
+\begin{lstlisting}
+$ curl -i http://localhost:8080/api/v1/employes
+HTTP/1.1 200
+{"elements":[{"matricule":"E-1001","nom":"Lovelace",...},{"matricule":"E-1002",...},
+             {"matricule":"E-1003",...}],"total":3,...}
+
+$ curl -i http://localhost:8081/api/v1/payroll-accounts
+HTTP/1.1 200
+[]
+
+$ curl -i http://localhost:8082/api/v1/assignments
+HTTP/1.1 200
+[]
+\end{lstlisting}
+
+Les trois services métier répondent 200 sur leur collection. employee contient les 3 employés
+initiaux du TP3 (base H2 dans \code{donnees/}) ; payroll et equipment démarrent vides (données en
+mémoire). Chaque PID est différent : ce sont bien quatre processus indépendants.
+
+% ------------------------------------------------------------------
+\section*{Étape 1 : appeler les services}
+
+Sur le modèle d'\code{EmployeeClient}, chaque appel passe par \code{Remote.call}. Il transforme une
+réponse 4xx/5xx en \code{ServiceRefused(status)} et une erreur réseau en
+\code{ServiceUnreachable}, ce qui garde les erreurs visibles pour l'orchestrateur.
+
+\begin{lstlisting}[style=java]
+public void open(String employeeId, BigDecimal monthlySalary) {         // TODO 1A
+    Remote.call("payroll", () -> client.post().uri("/api/v1/payroll-accounts")
+            .body(new Account(employeeId, monthlySalary)).retrieve().toBodilessEntity());
+}
+public String assign(String employeeId) {                              // TODO 1C
+    Assignment a = Remote.call("equipment", () -> client.post().uri("/api/v1/assignments")
+            .body(new Request(employeeId)).retrieve().body(Assignment.class));
+    return a.laptopId();
+}
+\end{lstlisting}
+
+\code{close} (TODO 1B) fait de même avec \code{DELETE /api/v1/payroll-accounts/\{id\}}.
+
+\trace{traces/etape1-onboarding.txt, etape1-employee.txt, etape1-payroll.txt, etape1-equipment.txt}
+\begin{lstlisting}
+$ curl -i -X POST http://localhost:8083/api/v1/onboardings \
+       -H "Content-Type: application/json" -d @requests/employee.json
+HTTP/1.1 201
+Location: /api/v1/onboardings/E-2001
+{"employeeId":"E-2001","status":"COMPLETED","laptopId":"LAPTOP-1"}
+
+GET /api/v1/employes/E-2001   → 200  {"matricule":"E-2001","nom":"Hamilton",...}
+GET /api/v1/payroll-accounts  → 200  [{"employeeId":"E-2001","monthlySalary":3450.0}]
+GET /api/v1/assignments       → 200  [{"employeeId":"E-2001","laptopId":"LAPTOP-1"}]
+\end{lstlisting}
+
+\ok{Checkpoint 1 atteint.} 201 avec un identifiant de portable ; l'employé, le compte de paie et
+l'attribution existent dans les trois services.
+
+% ------------------------------------------------------------------
+\section*{Étape 2 : composer avec une Saga}
+
+\subsection*{Le problème (avant la Saga)}
+
+On relance equipment avec \code{-{}-equipment.stock=0}, on réinitialise et on renvoie la même requête :
+
+\trace{traces/etape2-avant-onboarding.txt, -employee.txt, -payroll.txt}
+\begin{lstlisting}
+HTTP/1.1 409
+{"detail":"equipment answered 409","status":409,"title":"Conflict"}
+
+GET /api/v1/employes/E-2001   → 200  Margaret Hamilton
+GET /api/v1/payroll-accounts  → [{"employeeId":"E-2001","monthlySalary":3450.0}]
+\end{lstlisting}
+
+\ko{État incohérent.} Le client reçoit un échec, mais l'employé et son compte de paie restent
+créés : la personne serait payée sans être intégrée. Chaque service a validé sa propre étape et il
+n'existe pas de transaction globale qui les annulerait.
+
+\subsection*{La Saga orchestrée (TODO 2)}
+
+\code{OnboardingService} connaît l'ordre des étapes et leurs compensations. Si une étape échoue, on
+annule les précédentes \textbf{dans l'ordre inverse} (le compte de paie, puis l'employé). Chaque
+compensation est isolée dans un \code{try/catch} : si l'une échoue, elle est journalisée et la
+suivante est quand même exécutée.
+
+\begin{lstlisting}[style=java]
+private void cancel(String id) {
+    // dernière étape faite, annulée en premier
+    compensate("payroll",  () -> payroll.close(id));
+    compensate("employee", () -> employees.delete(id));
+}
+private void compensate(String name, Runnable action) {
+    try { action.run(); log.info("compensation done: {}", name); }
+    // on journalise et on continue avec la compensation suivante
+    catch (RuntimeException e) { log.error("compensation FAILED: {}", name, e); }
+}
+\end{lstlisting}
+
+Si payroll échoue, on compense et on lève \code{OnboardingFailed} : 503 pour une panne (injoignable
+ou 5xx), 409 pour un refus (4xx). Si equipment refuse (4xx), on compense et on répond 409.
+
+\trace{traces/etape2-apres-onboarding.txt, -logs.txt, -employee.txt, -payroll.txt}
+\begin{lstlisting}
+HTTP/1.1 409
+{"detail":"equipment answered 409","status":409,"title":"Conflict"}
+
+INFO ... OnboardingService : compensation done: payroll
+INFO ... OnboardingService : compensation done: employee
+
+GET /api/v1/employes/E-2001   → 404 "aucun employé de matricule E-2001"
+GET /api/v1/payroll-accounts  → []
+\end{lstlisting}
+
+\ok{Checkpoint 2 atteint.} Toujours 409, mais les logs montrent les deux compensations dans
+l'ordre inverse (payroll puis employee), et il ne reste ni employé ni compte de paie.
+
+% ------------------------------------------------------------------
+\section*{Étape 3 : résister aux pannes}
+
+\subsection*{3A : timeouts (\code{ClientFactory})}
+
+\begin{lstlisting}[style=java]
+// timeout de connexion et de lecture : 2 s chacun
+HttpClientSettings settings = HttpClientSettings.defaults().withTimeouts(timeout, timeout);
+return builder.clone().baseUrl(baseUrl)
+        .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings)).build();
+\end{lstlisting}
+
+Tous les clients sont construits par \code{ClientFactory} et ont donc tous ce timeout
+(\code{remote.timeout-ms=2000}). Un dépassement lève \code{ResourceAccessException}, que
+\code{Remote.call} transforme en \code{ServiceUnreachable}.
+
+\subsection*{3B : retry borné (\code{Retry}), appliqué à \code{payroll.open}}
+
+\begin{lstlisting}[style=java]
+private static final long[] DELAYS_MS = { 500, 1000 };
+static void run(Runnable action) {
+    for (int attempt = 0; ; attempt++) {
+        try { action.run(); return; }
+        catch (ServiceUnreachable | ServiceRefused e) {
+            boolean transientFailure = e instanceof ServiceUnreachable
+                    || ((ServiceRefused) e).status() >= 500;
+            // 4xx ou 3e échec : on abandonne
+            if (!transientFailure || attempt == DELAYS_MS.length) throw e;
+            sleep(DELAYS_MS[attempt]);
+        }
+    }
+}
+// OnboardingService : Retry.run(() -> payroll.open(id, e.salaireMensuel()));
+\end{lstlisting}
+
+On ne réessaie pas un 4xx : c'est un refus, et la même requête obtiendrait la même réponse.
+Réessayer \code{payroll.open} est sans danger, car payroll répond 200 si le compte existe déjà.
+
+\subsection*{3C : \code{EQUIPMENT\_PENDING}}
+
+\begin{lstlisting}[style=java]
+} catch (ServiceRefused | ServiceUnreachable ex) {
+    if (isOutage(ex)) {                             // injoignable, timeout ou 5xx
+        log.warn("equipment unavailable, onboarding of {} pending: {}", id, ex.getMessage());
+        return new OnboardingResult(id, "EQUIPMENT_PENDING", null);  // → 202
+    }
+    cancel(id);                                     // refus métier (4xx) : on compense
+    throw new OnboardingFailed(ex.getMessage(), false);
+}
+\end{lstlisting}
+
+Une panne d'equipment ne justifie pas d'annuler l'embauche : on garde l'employé et le compte, et le
+portable pourra être attribué plus tard.
+
+\subsection*{Les quatre tests (réinitialisation complète avant chacun)}
+
+{\small
+\begin{tabularx}{\linewidth}{@{}l l l l r X@{}}
+  \toprule
+  \textbf{Test} & \textbf{Lancement} & \textbf{Attendu} & \textbf{Obtenu} & \textbf{Durée} & \textbf{État après} \\
+  \midrule
+  Panne passagère  & \code{-{}-payroll.fail-first=2}    & 201            & \ok{201 COMPLETED} & 1,76 s & employé, compte, LAPTOP-1 \\
+  Panne longue     & \code{-{}-payroll.fail-first=99}   & 503, rien      & \ok{503}           & 1,72 s & employé 404, payroll \code{[]} \\
+  Equipment arrêté & equipment non lancé                & 202            & \ok{202 PENDING}   & 0,17 s & employé, compte \\
+  Equipment lent   & \code{-{}-equipment.delay-ms=6000} & 202, < 5 s     & \ok{202 PENDING}   & 2,20 s & employé, compte \\
+  \bottomrule
+\end{tabularx}
+}
+
+\trace{Panne passagère : traces/etape3-transitoire-*.txt}
+\begin{lstlisting}
+HTTP/1.1 201
+{"employeeId":"E-2001","status":"COMPLETED","laptopId":"LAPTOP-1"}
+# durée de la requête : 1.762 s
+GET /api/v1/payroll-accounts → [{"employeeId":"E-2001","monthlySalary":3450.0}]
+\end{lstlisting}
+Les deux premiers \code{POST} reçoivent 503, le troisième réussit. Les 1,76 s correspondent aux
+deux attentes (500 ms puis 1000 ms) plus le temps de traitement. Le client ne voit jamais la panne.
+
+\trace{Panne longue : traces/etape3-longue-*.txt}
+\begin{lstlisting}
+HTTP/1.1 503
+{"detail":"payroll answered 503","status":503,"title":"Service Unavailable"}
+# durée de la requête : 1.724 s
+INFO ... OnboardingService : compensation done: payroll
+INFO ... OnboardingService : compensation done: employee
+GET /api/v1/employes/E-2001 → 404       GET /api/v1/payroll-accounts → []
+\end{lstlisting}
+Les trois tentatives échouent : le retry abandonne au bout d'environ 1,5 s (pas d'attente infinie),
+la Saga compense et on répond 503 (panne, pas refus). Rien ne reste.
+
+\trace{Equipment arrêté : traces/etape3-equipment-arrete-*.txt}
+\begin{lstlisting}
+HTTP/1.1 202
+{"employeeId":"E-2001","status":"EQUIPMENT_PENDING","laptopId":null}
+# durée de la requête : .171 s
+WARN ... equipment unavailable, onboarding of E-2001 pending: equipment is unreachable
+GET /api/v1/employes/E-2001 → 200     GET /api/v1/payroll-accounts → [{"employeeId":"E-2001",...}]
+\end{lstlisting}
+La connexion est refusée tout de suite (\code{ServiceUnreachable}). Il n'y a pas de compensation :
+l'employé et son compte sont conservés et la réponse est 202 Accepted.
+
+\trace{Equipment lent : traces/etape3-equipment-lent-*.txt}
+\begin{lstlisting}
+HTTP/1.1 202
+{"employeeId":"E-2001","status":"EQUIPMENT_PENDING","laptopId":null}
+# durée de la requête : 2.196 s
+WARN ... equipment unavailable, onboarding of E-2001 pending: equipment is unreachable
+\end{lstlisting}
+Sans la 3A, la requête aurait attendu les 6 s d'equipment. Le timeout de lecture coupe l'attente
+à 2 s, donc la réponse 202 arrive en 2,2 s, sous les 5 s demandées. \ok{Checkpoint 3 atteint} :
+les quatre tests donnent le résultat attendu.
+
+% ------------------------------------------------------------------
+\section*{Étape 4 : README}
+
+Le fichier \code{README.md} à la racine de l'archive donne les noms du binôme, les versions
+nécessaires (Java 17 ou plus, Maven 3.9 ou plus), les commandes pour compiler, démarrer les quatre
+services et réinitialiser les données, les commandes des tests des étapes 2 et 3 avec les codes
+attendus, et ce qui fonctionne ou non.
+
+% ------------------------------------------------------------------
+\section*{Étape 5 : questions}
+
+\paragraph{1. Pourquoi une compensation n'est-elle pas un rollback ?}
+Un rollback annule une transaction \emph{non encore validée} : aucun état intermédiaire n'a été
+visible. Dans notre Saga, chaque étape est déjà validée dans la base de son service. Avec
+\code{stock=0}, le compte de paie E-2001 a vraiment existé, et un \code{GET /payroll-accounts}
+l'aurait vu. On le « défait » par une \emph{nouvelle} action métier (\code{DELETE}), qui peut
+elle-même échouer (on la journalise alors) et qui ramène à un état équivalent, pas identique : un
+vrai service de paie garderait la trace de l'ouverture puis de la fermeture.
+
+\paragraph{2. Equipment a dépassé le délai et nous avons répondu 202. Est-on sûr qu'aucun portable n'a été attribué ? Pourquoi peut-on renvoyer la demande ?}
+Non. Le timeout coupe seulement \emph{notre attente}, pas le traitement chez equipment. On l'a
+vérifié (\code{traces/etape5-timeout-puis-renvoi.txt}) : juste après le 202,
+\code{GET /assignments} donne \code{[]}, mais 7 s plus tard, LAPTOP-1 est attribué à E-2001. On ne
+peut pas distinguer une requête perdue d'une réponse perdue. Renvoyer la demande est sûr parce que
+\code{POST /assignments} est idempotent par \code{employeeId} : le renvoi a répondu \textbf{200}
+avec le même \code{LAPTOP-1}, sans attribuer un deuxième portable.
+
+\paragraph{3. Refaire les étapes 1 à 3 en chorégraphie.}
+Il n'y a plus d'orchestrateur : chaque service réagit aux événements des autres, publiés sur un bus
+de messages (RabbitMQ, Kafka\dots). Chaque service connaît sa propre compensation et la déclenche
+sur l'événement d'échec du service suivant. Une panne d'equipment ne demande plus de 202 ni de
+retry : \code{PayrollOpened} reste dans la file et sera traité au redémarrage. Le prix à payer :
+le déroulement global n'est écrit nulle part, ce qui le rend plus difficile à suivre et à déboguer.
+
+\begin{figure}[h]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=1cm, y=1cm, font=\sffamily\footnotesize,
+  msg/.style={-{Stealth[length=2.2mm]}, thick},
+  fail/.style={-{Stealth[length=2.2mm]}, thick, dashed, color=failred},
+  lbl/.style={above, font=\sffamily\footnotesize\bfseries},
+  note/.style={below right, font=\sffamily\scriptsize, text=muted},
+  fnote/.style={below right, font=\sffamily\scriptsize, text=failred},
+  section/.style={anchor=west, font=\sffamily\footnotesize\bfseries}]
+
+  % bus
+  \node[draw=accent, fill=accentsoft, rounded corners, minimum width=12.6cm, minimum height=0.6cm,
+        text=accent, font=\sffamily\footnotesize\bfseries] at (9.3,1.1)
+        {Bus d'événements (publish / subscribe) : chaque flèche ci-dessous passe par le bus};
+
+  % lanes
+  \foreach \x/\n in {1.5/client (RH), 5.5/employee, 9.5/payroll, 13.5/equipment} {
+    \node[draw=muted, fill=soft, rounded corners, minimum width=2.4cm, minimum height=0.7cm,
+          font=\sffamily\footnotesize\bfseries] at (\x,0) {\n};
+    \draw[muted!60, dashed] (\x,-0.35) -- (\x,-12.2);
+  }
+
+  % chemin nominal
+  \node[section, text=okgreen] at (-0.6,-0.95) {Chemin nominal};
+  \draw[msg] (1.5,-1.6) -- node[lbl, font=\sffamily\footnotesize] {POST /employes (HTTP) $\rightarrow$ 202} (5.5,-1.6);
+  \draw[msg] (5.5,-2.4) -- node[lbl] {EmployeeCreated} (9.5,-2.4);
+  \node[note] at (9.5,-2.4) {ouvre le compte};
+  \draw[msg] (9.5,-3.2) -- node[lbl] {PayrollOpened} (13.5,-3.2);
+  \node[note] at (13.5,-3.2) {attribue un portable};
+  \draw[msg] (13.5,-4.0) -- node[lbl] {LaptopAssigned} (5.5,-4.0);
+  \node[note] at (5.5,-4.0) {onboarding $\rightarrow$ COMPLETED};
+
+  % échec equipment
+  \node[section, text=failred] at (-0.6,-5.0) {Échec : equipment refuse (stock = 0)};
+  \draw[fail] (13.5,-5.6) -- node[lbl] {LaptopRefused} (9.5,-5.6);
+  \node[fnote] at (9.5,-5.6) {ferme le compte};
+  \draw[fail] (9.5,-6.4) -- node[lbl] {PayrollClosed} (5.5,-6.4);
+  \node[fnote] at (5.5,-6.4) {supprime l'employé};
+  \draw[fail] (5.5,-7.2) -- node[lbl] {OnboardingFailed} (1.5,-7.2);
+
+  % échec payroll
+  \node[section, text=failred] at (-0.6,-8.2) {Échec : payroll refuse (4xx) ou reste en panne};
+  \draw[fail] (9.5,-8.8) -- node[lbl] {PayrollFailed} (5.5,-8.8);
+  \node[fnote] at (5.5,-8.8) {supprime l'employé};
+  \draw[fail] (5.5,-9.6) -- node[lbl] {OnboardingFailed} (1.5,-9.6);
+
+  % panne equipment
+  \node[section, text=muted] at (-0.6,-10.6) {Panne d'equipment};
+  \node[draw=orange!70!black, fill=todo, rounded corners, align=center, text width=5cm,
+        font=\sffamily\scriptsize] at (13.3,-11.4)
+        {PayrollOpened reste dans la file du bus ;\\ equipment le traite à son redémarrage};
+\end{tikzpicture}%
+}
+\caption*{\small Les mêmes étapes en chorégraphie. Traits pleins : chemin nominal. Tirets rouges :
+chemins d'échec et compensations, que chaque service déclenche lui-même.}
+\end{figure}
+
+% ------------------------------------------------------------------
+\section*{Usage de l'IA générative}
+
+Pour ce TP nous avons utilisé Claude (Anthropic) via Claude Code dans son modèle Opus 5.5.
+Il a été utilisé pour les tâches suivantes :
+\begin{itemize}
+    \item Répartition équitable du travail et des tâches du TP
+    \item Explications de questions, interrogations et autres relatives au TP
+    \item Relecture du code une fois les points de contrôle franchis
+    \item Les traces de l'étape 3
+    \item Readme
+    \item Structure LaTeX de ce compte rendu
+    \item Vérification de l'orthographe du compte rendu.
+\end{itemize}
+Il a relu le projet par rapport au sujet et au barème.
+
+Chaque proposition a été relue, adaptée à notre code, puis compilée et testée.
+Les choix de conception, l'écriture du code en dehors des parties citées et les tests manuels sont de nous.
+
+Tout ce qui n'est pas cité plus haut a été réalisé par nous.
+
+\end{document}
