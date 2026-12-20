@@ -22,7 +22,7 @@ En cas d'échec, il compense les étapes déjà faites (Saga) et résiste aux pa
 
 ## Compiler
 
-Toutes les commandes se lancent **depuis le dossier du code** (`source/` dans l'archive, `lab5-starter/` dans le dépôt git) :
+Toutes les commandes se lancent **depuis le dossier `source/`** :
 
 ```sh
 cd source
