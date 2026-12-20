@@ -38,10 +38,11 @@ public class OnboardingService {
         try {
             String laptopId = equipment.assign(id);
             return new OnboardingResult(id, "COMPLETED", laptopId);
-        } catch (ServiceRefused ex) {
+        } catch (ServiceRefused | ServiceUnreachable ex) {
             if (isOutage(ex)) {
-                // TODO 3C
-                throw ex;
+                // Equipment is down or slow: keep the employee and the account, assign the laptop later
+                log.warn("equipment unavailable, onboarding of {} pending: {}", id, ex.getMessage());
+                return new OnboardingResult(id, "EQUIPMENT_PENDING", null);
             }
             cancel(id);
             throw new OnboardingFailed(ex.getMessage(), false);
