@@ -21,7 +21,11 @@ public class ClientFactory {
     }
 
     public RestClient create(String baseUrl) {
-        // TODO 3A: add a connect and read timeout (see ClientEmploye in Lab 3)
-        return builder.clone().baseUrl(baseUrl).build();
+        // Connect and read timeout: a slow or silent service must not block the orchestrator
+        HttpClientSettings settings = HttpClientSettings.defaults().withTimeouts(timeout, timeout);
+        return builder.clone()
+                .baseUrl(baseUrl)
+                .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))
+                .build();
     }
 }
